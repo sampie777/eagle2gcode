@@ -22,6 +22,7 @@ const MIME_TYPES: Record<string, string> = {
 
 export const server = serve({
   port: env.PORT,
+  idleTimeout: 255,
   async fetch(req) {
     const url = new URL(req.url);
 
