@@ -26,8 +26,10 @@ describe("Flatcam command generator", () => {
     expect(commands).toContain('open_gerber "/path/to/eagle/CAMOutputs/GerberFiles/profile.gbr" -outname profile');
     expect(commands).toContain('open_gerber "/path/to/eagle/CAMOutputs/GerberFiles/copper_top.gbr" -outname copper_top.gbr');
     expect(commands).toContain('open_gerber "/path/to/eagle/CAMOutputs/GerberFiles/copper_bottom.gbr" -outname copper_bottom.gbr');
-    expect(commands).toContain('open_gerber "/path/to/eagle/CAMOutputs/GerberFiles/silkscreen_top.gbr" -follow 1 -outname silkscreen_top');
-    expect(commands).toContain('open_gerber "/path/to/eagle/CAMOutputs/GerberFiles/silkscreen_bottom.gbr" -follow 1 -outname silkscreen_bottom');
+    expect(commands).toContain('open_gerber "/path/to/eagle/CAMOutputs/GerberFiles/silkscreen_top.gbr" -outname silkscreen_top');
+    expect(commands).toContain('follow silkscreen_top -outname silkscreen_top.follow');
+    expect(commands).toContain('open_gerber "/path/to/eagle/CAMOutputs/GerberFiles/silkscreen_bottom.gbr" -outname silkscreen_bottom');
+    expect(commands).toContain('follow silkscreen_bottom -outname silkscreen_bottom.follow');
     expect(commands).toContain('open_gerber "/path/to/eagle/CAMOutputs/GerberFiles/soldermask_top.gbr" -outname soldermask_top.gbr');
     expect(commands).toContain('open_gerber "/path/to/eagle/CAMOutputs/GerberFiles/soldermask_bottom.gbr" -outname soldermask_bottom.gbr');
     expect(commands).toContain('write_gcode profile_cutout_cnc "/path/to/eagle/CAMOutputs/traces_profile.gcode"');
@@ -41,8 +43,10 @@ describe("Flatcam command generator", () => {
     expect(commands).toContain(`open_gerber "${expectedDir}/PCB1_Profile.gbr" -outname profile`);
     expect(commands).toContain(`open_gerber "${expectedDir}/PCB1_Copper_Signal_Top.gbr" -outname copper_top`);
     expect(commands).toContain(`open_gerber "${expectedDir}/PCB1_Copper_Signal_Bot.gbr" -outname copper_bottom`);
-    expect(commands).toContain(`open_gerber "${expectedDir}/PCB1_Legend_Top.gbr" -follow 1 -outname silkscreen_top`);
-    expect(commands).toContain(`open_gerber "${expectedDir}/PCB1_Legend_Bot.gbr" -follow 1 -outname silkscreen_bottom`);
+    expect(commands).toContain(`open_gerber "${expectedDir}/PCB1_Legend_Top.gbr" -outname silkscreen_top`);
+    expect(commands).toContain("follow silkscreen_top -outname silkscreen_top.follow");
+    expect(commands).toContain(`open_gerber "${expectedDir}/PCB1_Legend_Bot.gbr" -outname silkscreen_bottom`);
+    expect(commands).toContain("follow silkscreen_bottom -outname silkscreen_bottom.follow");
     expect(commands).toContain(`open_gerber "${expectedDir}/PCB1_Soldermask_Top.gbr" -outname soldermask_top`);
     expect(commands).toContain(`open_gerber "${expectedDir}/PCB1_Soldermask_Bot.gbr" -outname soldermask_bottom`);
     expect(commands).toContain(`write_gcode profile_cutout_cnc "${expectedDir}/traces_profile.gcode"`);

@@ -5,7 +5,6 @@ import { Flatcam } from "./flatcam";
 
 describe("Upload logic - remove and reset files", () => {
   const createEmptyProject = (): Project => ({
-    name: "test-project",
     path: "/test/path",
     isLoaded: true,
     profile: [],
@@ -176,8 +175,8 @@ M30
 
     Upload.recalculateDrills(project, [upload2, updatedUpload1]);
     expect(project.drills.length).toBe(2);
-    expect(project.drills.some(d => Math.abs(d.x - 10) < 0.01)).toBe(false);
-    expect(project.drills.some(d => Math.abs(d.x - 30) < 0.01)).toBe(true);
+    expect(project.drills.some(d => Math.abs(d.x - 1) < 0.01)).toBe(false);
+    expect(project.drills.some(d => Math.abs(d.x - 3) < 0.01 && Math.abs(d.size - 0.8) < 0.01)).toBe(true);
     expect(project.drills.some(d => Math.abs(d.size - 1.2) < 0.01)).toBe(true);
   });
 });

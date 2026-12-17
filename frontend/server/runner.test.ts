@@ -140,7 +140,8 @@ describe("FlatCAM Runner Backend", () => {
     expect(script).toContain('open_gerber "/tmp/in/PCB1_Copper_Signal_Top.gbr" -outname traces_top');
     expect(script).toContain("isolate traces_top -dia 0.20188");
     expect(script).toContain('write_gcode traces_top.iso_cnc "/tmp/out/traces_top.gcode"');
-    expect(script).toContain('open_gerber "/tmp/in/PCB1_Legend_Top.gbr" -follow 1 -outname silkscreen_top');
+    expect(script).toContain('open_gerber "/tmp/in/PCB1_Legend_Top.gbr" -outname silkscreen_top');
+    expect(script).toContain("follow silkscreen_top -outname silkscreen_top.follow");
     expect(script).toContain('write_gcode silkscreen_top.follow_cnc "/tmp/out/silkscreen_top.gcode"');
   });
 
