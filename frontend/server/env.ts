@@ -6,6 +6,7 @@ export interface ServerEnv {
   DIST_DIR: string;
   FLATCAM_BIN: string;
   PYTHON_BIN: string;
+  FLATCAM_CONCURRENCY: number;
 }
 
 export function isEnvSet(
@@ -17,6 +18,7 @@ export function isEnvSet(
 
 export function loadEnv(source: Record<string, string | undefined> = process.env): ServerEnv {
   const parsedPort = parseInt(source.PORT || "3001", 10);
+  const parsedConcurrency = parseInt(source.FLATCAM_CONCURRENCY || "2", 10);
 
   return {
     PORT: Number.isNaN(parsedPort) ? 3001 : parsedPort,
@@ -31,6 +33,8 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
       (existsSync("/opt/flatcam/.venv/bin/python")
         ? "/opt/flatcam/.venv/bin/python"
         : "python3"),
+    FLATCAM_CONCURRENCY:
+      Number.isNaN(parsedConcurrency) || parsedConcurrency < 1 ? 2 : parsedConcurrency,
   };
 }
 

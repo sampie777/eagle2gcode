@@ -447,28 +447,78 @@
       text-align: left;
     }
 
-    .unassigned-chips {
+    .unassigned-file-list {
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
+      flex-direction: column;
+      gap: 6px;
     }
 
-    .unassigned-chip {
-      display: inline-flex;
+    .unassigned-file-row {
+      display: flex;
       align-items: center;
-      gap: 6px;
-      background: rgba(129, 161, 193, 0.15);
-      border: 1px solid rgba(129, 161, 193, 0.35);
+      gap: 8px;
+      background: rgba(129, 161, 193, 0.12);
+      border: 1px solid rgba(129, 161, 193, 0.25);
       color: #eceff4;
-      padding: 4px 10px;
-      border-radius: 12px;
-      font-size: 0.8rem;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 0.83rem;
 
-      .chip-name {
-        max-width: 220px;
+      .job-file-icon {
+        display: inline-flex;
+        align-items: center;
+        flex-shrink: 0;
+      }
+
+      .unassigned-file-name {
+        font-weight: 500;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+      }
+
+      .job-file-arrow {
+        color: #81a1c1;
+        flex-shrink: 0;
+      }
+
+      .job-file-output {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 0.78rem;
+        color: #88c0d0;
+        flex-shrink: 0;
+      }
+
+      .job-file-state {
+        margin-left: auto;
+        font-size: 0.78rem;
+        flex-shrink: 0;
+
+        &.status-skipped {
+          color: #9aa5b8;
+        }
+      }
+
+      &.status-pending {
+        color: #9aa5b8;
+        .job-file-icon, .job-file-state { color: #9aa5b8; }
+      }
+
+      &.status-processing {
+        background: rgba(136, 192, 208, 0.1);
+        border-color: rgba(136, 192, 208, 0.4);
+        .job-file-icon, .job-file-state { color: #88c0d0; }
+      }
+
+      &.status-done {
+        border-color: rgba(163, 190, 140, 0.35);
+        .job-file-icon, .job-file-state { color: #a3be8c; }
+      }
+
+      &.status-error {
+        background: rgba(191, 97, 106, 0.12);
+        border-color: rgba(191, 97, 106, 0.4);
+        .job-file-icon, .job-file-state { color: #bf616a; }
       }
 
       .chip-remove-btn {
@@ -476,9 +526,11 @@
         border: none;
         color: #d8dee9;
         cursor: pointer;
-        padding: 0;
+        padding: 2px;
+        margin-left: 4px;
         display: flex;
         align-items: center;
+        flex-shrink: 0;
         opacity: 0.7;
         transition: opacity 0.15s, color 0.15s;
 

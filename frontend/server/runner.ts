@@ -220,7 +220,7 @@ export function buildFlatcamScript(
     let body: string;
     if (item.mode === "cutout") {
       body = `    open_gerber "${inputPath}" -outname ${objName}
-    cutout ${objName} -dia 0.1 -margin -0.2 -gapsize 0.0 -gaps tb
+    cutout ${objName} -dia 0.1 -margin 0.0 -gapsize 0.0 -gaps tb
     cncjob ${objName}_cutout -z_cut 0.0 -z_move 2.0 -tooldia 0.2032
     write_gcode ${objName}_cutout_cnc "${outputPath}"`;
     } else if (item.mode === "follow") {
@@ -300,6 +300,107 @@ export function extractMeaningfulLogs(rawLogs: string, maxLines = 12): string {
   return filtered.slice(-maxLines).join("\n");
 }
 
+export const adaptCustomScript = (script: string, outputDir: string): string =>
+  script.replace(
+    /["'][^"']*\/(traces_[^"']+\.gcode|silkscreen_[^"']+\.gcode|soldermask_[^"']+\.gcode)["']/g,
+    `"${outputDir}/$1"`
+  );
+
+export interface RunFlatcamScriptOptions {
+  scriptPath: string;
+  cwd: string;
+  logPrefix?: string;
+}
+
+export interface RunFlatcamScriptResult {
+  exitCode: number;
+  logs: string;
+  durationMs: number;
+}
+
+const createPrefixedWriter = (
+  stream: NodeJS.WriteStream,
+  prefix: string
+): { push: (chunk: string) => void; flush: () => void } => {
+  let buffer = "";
+  const push = (chunk: string) => {
+    if (!prefix) {
+      stream.write(chunk);
+      return;
+    }
+    buffer += chunk;
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      stream.write(`${prefix} ${line}\n`);
+    }
+  };
+  const flush = () => {
+    if (prefix && buffer.length > 0) {
+      stream.write(`${prefix} ${buffer}\n`);
+      buffer = "";
+    }
+  };
+  return { push, flush };
+};
+
+export const runFlatcamScript = async ({
+  scriptPath,
+  cwd,
+  logPrefix = "",
+}: RunFlatcamScriptOptions): Promise<RunFlatcamScriptResult> => {
+  const flatcamBin = env.FLATCAM_BIN;
+  const pythonBin = env.PYTHON_BIN;
+  const prefixLabel = logPrefix ? `${logPrefix} ` : "";
+
+  console.info(`${prefixLabel}Running FlatCAM command: ${pythonBin} ${flatcamBin} --shellfile ${scriptPath}`);
+
+  const logs: string[] = [];
+  const startTime = Date.now();
+  const stdoutWriter = createPrefixedWriter(process.stdout, logPrefix);
+  const stderrWriter = createPrefixedWriter(process.stderr, logPrefix);
+
+  const exitCode = await new Promise<number>((resolve) => {
+    const proc = spawn(pythonBin, [flatcamBin, "--shellfile", scriptPath], {
+      cwd,
+      env: {
+        ...process.env,
+        PYTHONUNBUFFERED: "1",
+      },
+    });
+
+    proc.stdout.on("data", (data) => {
+      const chunk = data.toString();
+      logs.push(chunk);
+      stdoutWriter.push(chunk);
+    });
+    proc.stderr.on("data", (data) => {
+      const chunk = data.toString();
+      logs.push(chunk);
+      stderrWriter.push(chunk);
+    });
+    proc.on("close", (code) => {
+      stdoutWriter.flush();
+      stderrWriter.flush();
+      resolve(code ?? 0);
+    });
+    proc.on("error", (err) => {
+      stdoutWriter.flush();
+      stderrWriter.flush();
+      const msg = `Process spawn error (${pythonBin}): ${err.message}`;
+      logs.push(msg);
+      console.error(`${prefixLabel}${msg}`);
+      resolve(1);
+    });
+  });
+
+  return {
+    exitCode,
+    logs: logs.join(""),
+    durationMs: Date.now() - startTime,
+  };
+};
+
 /**
  * Executes a headless FlatCAM Evo run with the provided files and script.
  */
@@ -363,11 +464,7 @@ export async function executeFlatcam(options: FlatcamRunOptions): Promise<Flatca
     if (!script) {
       script = buildFlatcamScript(matched, inputDir, outputDir, dia);
     } else {
-      // If a custom script is provided, adapt any output directory paths to outputDir
-      script = script.replace(
-        /["'][^"']*\/(traces_[^"']+\.gcode|silkscreen_[^"']+\.gcode|soldermask_[^"']+\.gcode)["']/g,
-        `"${outputDir}/$1"`
-      );
+      script = adaptCustomScript(script, outputDir);
     }
 
     const scriptPath = path.join(tmpDir, "job.flatscript");
@@ -393,29 +490,13 @@ export async function executeFlatcam(options: FlatcamRunOptions): Promise<Flatca
     }
 
     // 4. Run python flatcam.py --shellfile job.flatscript
-    console.info(`Running FlatCAM command: ${pythonBin} ${flatcamBin} --shellfile ${scriptPath}`);
     console.info(`FlatCAM script (${scriptPath}):\n${script.trimEnd()}`);
 
-    const logs: string[] = [];
-    const exitCode = await new Promise<number>((resolve) => {
-      const proc = spawn(pythonBin, [flatcamBin, "--shellfile", scriptPath], {
-        cwd: tmpDir,
-        env: {
-          ...process.env,
-          PYTHONUNBUFFERED: "1",
-        },
-      });
-
-      proc.stdout.on("data", (data) => logs.push(data.toString()));
-      proc.stderr.on("data", (data) => logs.push(data.toString()));
-      proc.on("close", (code) => resolve(code ?? 0));
-      proc.on("error", (err) => {
-        logs.push(`Process spawn error (${pythonBin}): ${err.message}`);
-        resolve(1);
-      });
+    const { exitCode, logs: combinedLogs, durationMs } = await runFlatcamScript({
+      scriptPath,
+      cwd: tmpDir,
     });
 
-    const combinedLogs = logs.join("");
     const meaningfulLogs = extractMeaningfulLogs(combinedLogs);
     const layerErrors = parseLayerErrors(combinedLogs);
 
@@ -429,6 +510,11 @@ export async function executeFlatcam(options: FlatcamRunOptions): Promise<Flatca
         outputs.push({ name: filename, content });
       }
     }
+
+    const elapsedSec = (durationMs / 1000).toFixed(1);
+    console.info(
+      `FlatCAM finished (exitCode=${exitCode}, ${elapsedSec}s): generated ${outputs.length} file(s)${outputs.length > 0 ? ` [${outputs.map((o) => o.name).join(", ")}]` : ""}`
+    );
 
     const generatedOutputNames = new Set(outputs.map((o) => o.name));
     const missingExpected = matched.filter((m) => !generatedOutputNames.has(m.outputFile));

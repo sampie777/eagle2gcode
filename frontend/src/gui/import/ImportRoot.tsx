@@ -6,13 +6,42 @@ import { ScreenProps } from "../../logic/screens";
 import { useProject } from "../ProjectContext";
 import { getCookie } from "../../logic/cookies";
 import {
+  AiFillCheckCircle,
+  AiOutlineClockCircle,
   AiOutlineClose,
   AiOutlineCloudUpload,
   AiOutlineCode,
   AiOutlineDelete,
+  AiOutlineExclamationCircle,
   AiOutlineInfoCircle
 } from "solid-icons/ai";
 import LoadingIcon from "../components/LoadingIcon";
+
+type FileConversionStatus = "pending" | "processing" | "done" | "error";
+
+interface JobFileSnapshot {
+  filename: string;
+  layer: string;
+  label: string;
+  outputFile: string;
+  status: FileConversionStatus;
+  durationMs?: number;
+  error?: string;
+  hasOutput: boolean;
+}
+
+interface FlatcamJobSnapshot {
+  jobId: string;
+  status: "queued" | "running" | "completed" | "failed";
+  totalFiles: number;
+  completedFiles: number;
+  failedFiles: number;
+  files: JobFileSnapshot[];
+  warnings?: string[];
+  outputs?: { name: string; content: string }[];
+  logs?: string;
+  error?: string;
+}
 
 type Props = ScreenProps & {
   showManualFlatcam?: boolean;
@@ -27,8 +56,14 @@ const ImportRoot: Component<Props> = (props) => {
   const [backendAvailable, setBackendAvailable] = createSignal(false);
   const [statusMessage, setStatusMessage] = createSignal<string>("");
   const [errorMessage, setErrorMessage] = createSignal<string>("");
+  const [jobFiles, setJobFiles] = createSignal<JobFileSnapshot[]>([]);
   let isProcessing = false;
   let fileInputRef: HTMLInputElement | undefined;
+  let activeJobCleanup: (() => void) | undefined;
+
+  onCleanup(() => {
+    activeJobCleanup?.();
+  });
 
   // Check backend FlatCAM API availability
   onMount(async () => {
@@ -128,6 +163,7 @@ const ImportRoot: Component<Props> = (props) => {
       fileInputRef.value = "";
     }
     setErrorMessage("");
+    setJobFiles([]);
     setStatusMessage("All uploaded files have been reset.");
     setTimeout(() => setStatusMessage(""), 4000);
   };
@@ -163,12 +199,140 @@ const ImportRoot: Component<Props> = (props) => {
     });
   };
 
+  const getJobFileStatus = (filename: string): JobFileSnapshot | undefined =>
+    jobFiles().find(jf => jf.filename === filename);
+
   // Detect whether uploaded files contain Gerber (.gbr) files that can be processed with FlatCAM
   // (exclude drill .gbr files which are already parsed directly by the drill processor)
   const uploadedGerberFiles = () => {
     return uploads().filter(
       u => u.file.name.match(/\.(gbr|ger|pho)$/i) && !u.file.name.match(Upload.fileMatchers.drill) && u.content
     );
+  };
+
+  const ingestOutput = (out: { name: string; content: string }) => {
+    Upload.processFile(project, out.name, out.content);
+    const fakeFile = new File([out.content], out.name, { type: "text/plain" });
+    setUploads(prev => [
+      ...prev.filter(u => u.file.name !== out.name),
+      { file: fakeFile, content: out.content, status: "done" },
+    ]);
+    touchProject();
+  };
+
+  const trackFlatcamJob = (initial: FlatcamJobSnapshot): Promise<FlatcamJobSnapshot> => {
+    return new Promise((resolve, reject) => {
+      const jobId = initial.jobId;
+      const fetchedOutputs = new Set<string>();
+      const inFlightOutputs = new Set<string>();
+      let settled = false;
+      let ws: WebSocket | undefined;
+      let pollTimer: number | undefined;
+
+      const cleanup = () => {
+        if (pollTimer !== undefined) {
+          window.clearInterval(pollTimer);
+          pollTimer = undefined;
+        }
+        if (ws && ws.readyState < WebSocket.CLOSING) {
+          ws.close();
+        }
+        if (activeJobCleanup === cleanup) {
+          activeJobCleanup = undefined;
+        }
+      };
+
+      activeJobCleanup?.();
+      activeJobCleanup = cleanup;
+
+      const fetchCompletedOutputs = async (snapshot: FlatcamJobSnapshot) => {
+        const pendingFetches = snapshot.files
+          .filter(f => f.status === "done" && f.hasOutput && !fetchedOutputs.has(f.outputFile) && !inFlightOutputs.has(f.outputFile))
+          .map(async (f) => {
+            inFlightOutputs.add(f.outputFile);
+            try {
+              const res = await fetch(`/api/flatcam/jobs/${encodeURIComponent(jobId)}/outputs/${encodeURIComponent(f.outputFile)}`);
+              if (!res.ok) return;
+              const out: { name: string; content: string } = await res.json();
+              fetchedOutputs.add(f.outputFile);
+              ingestOutput(out);
+            } finally {
+              inFlightOutputs.delete(f.outputFile);
+            }
+          });
+        await Promise.all(pendingFetches);
+      };
+
+      const handleSnapshot = async (snapshot: FlatcamJobSnapshot) => {
+        if (settled) return;
+        setJobFiles(snapshot.files);
+
+        const activeCount = snapshot.files.filter(f => f.status === "processing").length;
+        setStatusMessage(
+          `Generating G-code (${snapshot.completedFiles}/${snapshot.totalFiles} done` +
+          (activeCount > 0 ? `, ${activeCount} processing` : "") +
+          `)...`
+        );
+
+        await fetchCompletedOutputs(snapshot);
+
+        if (snapshot.status === "completed" || snapshot.status === "failed") {
+          settled = true;
+          cleanup();
+          resolve(snapshot);
+        }
+      };
+
+      const pollOnce = async () => {
+        if (settled) return;
+        try {
+          const res = await fetch(`/api/flatcam/jobs/${encodeURIComponent(jobId)}`);
+          if (!res.ok) {
+            throw new Error(`Failed to fetch job status (${res.status})`);
+          }
+          const snapshot: FlatcamJobSnapshot = await res.json();
+          await handleSnapshot(snapshot);
+        } catch (err) {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(err);
+        }
+      };
+
+      const startPollingFallback = () => {
+        if (settled || pollTimer !== undefined) return;
+        void pollOnce();
+        pollTimer = window.setInterval(() => {
+          void pollOnce();
+        }, 1500);
+      };
+
+      void handleSnapshot(initial);
+
+      try {
+        const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+        ws = new WebSocket(`${wsProtocol}//${window.location.host}/api/flatcam/jobs/${encodeURIComponent(jobId)}/ws`);
+        ws.onmessage = (event) => {
+          try {
+            const snapshot: FlatcamJobSnapshot = JSON.parse(event.data);
+            void handleSnapshot(snapshot);
+          } catch {
+            // Ignore malformed message
+          }
+        };
+        ws.onerror = () => {
+          startPollingFallback();
+        };
+        ws.onclose = () => {
+          if (!settled) {
+            startPollingFallback();
+          }
+        };
+      } catch {
+        startPollingFallback();
+      }
+    });
   };
 
   const generateGcodeWithFlatcam = async () => {
@@ -180,7 +344,8 @@ const ImportRoot: Component<Props> = (props) => {
 
     setIsGeneratingGcode(true);
     setErrorMessage("");
-    setStatusMessage("Running FlatCAM in container to generate G-code...");
+    setJobFiles([]);
+    setStatusMessage("Starting FlatCAM conversion job...");
 
     try {
       const diaWidth = 0.20188;
@@ -199,40 +364,41 @@ const ImportRoot: Component<Props> = (props) => {
         body: JSON.stringify(payload),
       });
 
-      const data = await response.json();
-      if (!response.ok || !data.success) {
-        if (data.logs) {
-          console.error("FlatCAM raw logs:\n", data.logs);
+      const initial: FlatcamJobSnapshot & { success?: boolean } = await response.json();
+      if (!response.ok || !initial.jobId) {
+        const primaryError = initial.error || "FlatCAM failed to start G-code generation.";
+        throw new Error(primaryError);
+      }
+
+      const finalSnapshot = await trackFlatcamJob(initial);
+      if (finalSnapshot.status === "failed") {
+        let fullSnapshot = finalSnapshot;
+        try {
+          const detailRes = await fetch(`/api/flatcam/jobs/${encodeURIComponent(finalSnapshot.jobId)}?includeOutputs=true`);
+          if (detailRes.ok) {
+            fullSnapshot = await detailRes.json();
+          }
+        } catch {
+          // Ignore detail fetch failure
         }
-        const primaryError = data.error || "FlatCAM failed to generate G-code.";
+        if (fullSnapshot.logs) {
+          console.error("FlatCAM raw logs:\n", fullSnapshot.logs);
+        }
+        const primaryError = fullSnapshot.error || "FlatCAM failed to generate G-code.";
         const includeLogs =
-          data.logs &&
+          fullSnapshot.logs &&
           !primaryError.includes("FlatCAM details:") &&
           !primaryError.includes("FlatCAM output:");
-        const fullError = includeLogs ? `${primaryError}\n\nLogs:\n${data.logs}` : primaryError;
+        const fullError = includeLogs ? `${primaryError}\n\nLogs:\n${fullSnapshot.logs}` : primaryError;
         throw new Error(fullError);
       }
 
-      // Ingest the generated G-code files directly into project
-      const generatedOutputs: { name: string; content: string }[] = data.outputs || [];
-      for (const out of generatedOutputs) {
-        Upload.processFile(project, out.name, out.content);
-
-        // Also add or update the file in uploads list so the user sees it marked completed
-        const fakeFile = new File([out.content], out.name, { type: "text/plain" });
-        setUploads(prev => [
-          ...prev.filter(u => u.file.name !== out.name),
-          { file: fakeFile, content: out.content, status: "done" },
-        ]);
-      }
-
-      touchProject();
       const warningSuffix =
-        Array.isArray(data.warnings) && data.warnings.length > 0
-          ? ` (${data.warnings.join("; ")})`
+        Array.isArray(finalSnapshot.warnings) && finalSnapshot.warnings.length > 0
+          ? ` (${finalSnapshot.warnings.join("; ")})`
           : "";
       setStatusMessage(
-        `Successfully generated ${generatedOutputs.length} G-code file(s) with FlatCAM!${warningSuffix}`
+        `Successfully generated ${finalSnapshot.completedFiles} G-code file(s) with FlatCAM!${warningSuffix}`
       );
       if (!warningSuffix) {
         setTimeout(() => setStatusMessage(""), 5000);
@@ -373,6 +539,66 @@ const ImportRoot: Component<Props> = (props) => {
            onChange={onFilesChange}
            multiple={true} />
 
+    <Show when={unassignedUploads().length > 0}>
+      <div class={"unassigned-files-card"}>
+        <div class={"unassigned-header"}>
+          <span>Uploaded Files to Convert / Unmatched ({unassignedUploads().length})</span>
+        </div>
+        <div class={"unassigned-file-list"}>
+          <For each={unassignedUploads()}>
+            {(u) => {
+              const jf = () => getJobFileStatus(u.file.name);
+              const rowStatusClass = () => (jf() ? `status-${jf()!.status}` : "");
+              return (
+                <div class={`unassigned-file-row ${rowStatusClass()}`} title={jf()?.error || u.file.name}>
+                  <Show when={jf()}>
+                    {(jobFile) => (
+                      <span class={"job-file-icon"}>
+                        {jobFile().status === "processing" && <LoadingIcon />}
+                        {jobFile().status === "done" && <AiFillCheckCircle />}
+                        {jobFile().status === "error" && <AiOutlineExclamationCircle />}
+                        {jobFile().status === "pending" && <AiOutlineClockCircle />}
+                      </span>
+                    )}
+                  </Show>
+                  <span class={"unassigned-file-name"}>{u.file.name}</span>
+                  <Show when={jf()}>
+                    {(jobFile) => (
+                      <>
+                        <span class={"job-file-arrow"}>&rarr;</span>
+                        <span class={"job-file-output"}>{jobFile().outputFile}</span>
+                        <span class={"job-file-state"}>
+                          {jobFile().status === "pending" && "Queued"}
+                          {jobFile().status === "processing" && "Converting..."}
+                          {jobFile().status === "done" && (
+                            jobFile().durationMs !== undefined
+                              ? `Done (${(jobFile().durationMs! / 1000).toFixed(1)}s)`
+                              : "Done"
+                          )}
+                          {jobFile().status === "error" && "Failed"}
+                        </span>
+                      </>
+                    )}
+                  </Show>
+                  <Show when={!jf() && jobFiles().length > 0}>
+                    <span class={"job-file-state status-skipped"}>Skipped</span>
+                  </Show>
+                  <button
+                    type="button"
+                    class={"chip-remove-btn"}
+                    onClick={() => removeUploadedFile(u.file.name)}
+                    title={`Remove ${u.file.name}`}
+                  >
+                    <AiOutlineClose size={12} />
+                  </button>
+                </div>
+              );
+            }}
+          </For>
+        </div>
+      </div>
+    </Show>
+
     <Show when={backendAvailable() && uploadedGerberFiles().length > 0}>
       <div class={"flatcam-generate-box"}>
         <button
@@ -444,31 +670,6 @@ const ImportRoot: Component<Props> = (props) => {
         )}
       </div>
     </div>
-
-    <Show when={unassignedUploads().length > 0}>
-      <div class={"unassigned-files-card"}>
-        <div class={"unassigned-header"}>
-          <span>Other Uploaded Files ({unassignedUploads().length})</span>
-        </div>
-        <div class={"unassigned-chips"}>
-          <For each={unassignedUploads()}>
-            {(u) => (
-              <span class={"unassigned-chip"} title={u.file.name}>
-                <span class={"chip-name"}>{u.file.name}</span>
-                <button
-                  type="button"
-                  class={"chip-remove-btn"}
-                  onClick={() => removeUploadedFile(u.file.name)}
-                  title={`Remove ${u.file.name}`}
-                >
-                  <AiOutlineClose size={12} />
-                </button>
-              </span>
-            )}
-          </For>
-        </div>
-      </div>
-    </Show>
 
     <Show when={statusMessage() && (!backendAvailable() || uploadedGerberFiles().length === 0)}>
       <div class={"import-status-banner"}>
