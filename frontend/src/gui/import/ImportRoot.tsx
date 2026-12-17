@@ -234,8 +234,9 @@ const ImportRoot: Component<Props> = (props) => {
   // Detect whether uploaded files contain Gerber (.gbr) files that can be processed with FlatCAM
   // (exclude drill .gbr files which are already parsed directly by the drill processor)
   const uploadedGerberFiles = () => {
+    const selected = selectedGerberMap();
     return uploads().filter(
-      u => u.file.name.match(/\.(gbr|ger|pho)$/i) && !u.file.name.match(Upload.fileMatchers.drill) && u.content
+      u => u.file.name.match(/\.(gbr|ger|pho)$/i) && !u.file.name.match(Upload.fileMatchers.drill) && u.content && selected.has(u.file.name)
     );
   };
 
