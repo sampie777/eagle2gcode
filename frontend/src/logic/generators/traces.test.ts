@@ -230,16 +230,16 @@ describe("Traces GCode Generator - Continuous Board Outline", () => {
     const outlineSection = gcode.substring(outlineHeaderIndex, traceStartIndex);
 
     // 3. First two passes plunge to Z1.0000, third pass plunges down to Z0.0000, then 1 retract to Z3.0000
-    const plungeZ1Count = outlineSection.split("G01 Z1.0000").length - 1;
-    const plungeZ0Count = outlineSection.split("G01 Z0.0000").length - 1;
-    const retractCount = outlineSection.split("G00 Z3.0000").length - 1;
+    const plungeZ1Count = outlineSection.split("G1 Z1.0000").length - 1;
+    const plungeZ0Count = outlineSection.split("G1 Z0.0000").length - 1;
+    const retractCount = outlineSection.split("G0 Z3.0000").length - 1;
 
     expect(plungeZ1Count).toBe(1);
     expect(plungeZ0Count).toBe(1);
     expect(retractCount).toBe(1);
 
     // Ensure Z1.0000 happens before Z0.0000
-    expect(outlineSection.indexOf("G01 Z1.0000")).toBeLessThan(outlineSection.indexOf("G01 Z0.0000"));
+    expect(outlineSection.indexOf("G1 Z1.0000")).toBeLessThan(outlineSection.indexOf("G1 Z0.0000"));
 
     // 4. Each corner of the rectangle is visited exactly 3 times (3 iterations: 2 at Z1mm, 1 at Z0mm)
     const cornerX = (20 + baseTracesConfig.offsetX).toFixed(4); // 30.0000

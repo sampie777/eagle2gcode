@@ -25,19 +25,19 @@ const ACCEL_SEGMENT_LENGTH = 1.0; // Break long lines into 1mm chunks
 function addBrushCleanPath(commands: string[], config: TraceConfig, currentX: number, currentY: number, strokes: number = 7) {
   commands.push("");
   commands.push("; --- AUTOMATED BRUSH CLEANING ---");
-  commands.push("G00 Z12.0000");
+  commands.push("G0 Z12.0000");
 
-  commands.push(`G00 X${config.brush.posAx.toFixed(4)} Y${config.brush.posAy.toFixed(4)} F4000`);
-  commands.push(`G01 Z${config.brush.posAz.toFixed(4)}`);
+  commands.push(`G0 X${config.brush.posAx.toFixed(4)} Y${config.brush.posAy.toFixed(4)} F4000`);
+  commands.push(`G1 Z${config.brush.posAz.toFixed(4)}`);
   for (let i = 0; i < strokes; i++) {
-    commands.push(`G00 X${config.brush.posAx.toFixed(4)} Y${config.brush.posAy.toFixed(4)} Z${config.brush.posAz.toFixed(4)}`);
-    commands.push(`G01 X${config.brush.posBx.toFixed(4)} Y${config.brush.posBy.toFixed(4)} Z${config.brush.posBz.toFixed(4)}`);
+    commands.push(`G0 X${config.brush.posAx.toFixed(4)} Y${config.brush.posAy.toFixed(4)} Z${config.brush.posAz.toFixed(4)}`);
+    commands.push(`G1 X${config.brush.posBx.toFixed(4)} Y${config.brush.posBy.toFixed(4)} Z${config.brush.posBz.toFixed(4)}`);
   }
-  commands.push("G00 Z12.0000");
+  commands.push("G0 Z12.0000");
 
   commands.push("; --- RESUMING TRACE ---");
-  commands.push(`G00 X${currentX.toFixed(4)} Y${currentY.toFixed(4)} F${config.maxFeedRate.toFixed(0)}`);
-  commands.push(`G01 Z0.0000 F${config.minFeedRate.toFixed(0)}`);
+  commands.push(`G0 X${currentX.toFixed(4)} Y${currentY.toFixed(4)} F${config.maxFeedRate.toFixed(0)}`);
+  commands.push(`G1 Z0.0000 F${config.minFeedRate.toFixed(0)}`);
   commands.push("");
 }
 
@@ -86,7 +86,7 @@ const generateAcceleratedTrace = (trace: Trace, config: TraceConfig, state: Gene
 
   // 6. Generate Subdivided G-code
   const commands: string[] = [];
-  commands.push(`G01 X${points[0].x.toFixed(4)} Y${points[0].y.toFixed(4)} F${maxSpeeds[0].toFixed(0)}`);
+  commands.push(`G1 X${points[0].x.toFixed(4)} Y${points[0].y.toFixed(4)} F${maxSpeeds[0].toFixed(0)}`);
 
   for (let i = 0; i < points.length - 1; i++) {
     const start = points[i];
@@ -115,7 +115,7 @@ const generateAcceleratedTrace = (trace: Trace, config: TraceConfig, state: Gene
       const limitFromEnd = vEnd + (config.acceleration * (dist - distanceCovered));
       const currentFeedRate = Math.min(config.maxFeedRate, limitFromStart, limitFromEnd);
 
-      commands.push(`G01 X${currentX.toFixed(4)} Y${currentY.toFixed(4)} F${currentFeedRate.toFixed(0)}`);
+      commands.push(`G1 X${currentX.toFixed(4)} Y${currentY.toFixed(4)} F${currentFeedRate.toFixed(0)}`);
 
       // Inject Auto-Cleaning Routine if enabled and threshold is reached
       if (config.brush.enabled && state.distance >= config.brush.distanceThreshold) {
@@ -146,7 +146,7 @@ const getOffsetForLocation = (location: Location, config: TraceConfig): Location
 
 const gcodeMoveCommand = (location: Location, config: TraceConfig, linear: boolean = true) => {
   const result = getOffsetForLocation(location, config);
-  return `G0${linear ? 1 : 0} X${result.x.toFixed(4)}Y${result.y.toFixed(4)}`;
+  return `G${linear ? 1 : 0} X${result.x.toFixed(4)} Y${result.y.toFixed(4)}`;
 }
 
 const generateBackAndForthTrace = (trace: Trace, config: TraceConfig, state: GenerationState) => {
@@ -180,13 +180,13 @@ const generateTraces = (traces: Trace[], config: TraceConfig, state: GenerationS
         `${gcodeMoveCommand(trace[0], config, false)} F${config.maxFeedRate.toFixed(0)}`,
 
         // Plunge safely into the material at min speed
-        `G01 Z0.0000 F${config.minFeedRate.toFixed(0)}`,
+        `G1 Z0.0000 F${config.minFeedRate.toFixed(0)}`,
 
         // Execute the accelerated trace
         ...gcode,
 
         // Retract at max speed to prepare for the next travel
-        `G00 Z3.0000 F${config.maxFeedRate.toFixed(0)}`]
+        `G0 Z3.0000 F${config.maxFeedRate.toFixed(0)}`]
         .join("\n")
     })
     .join("\n\n");
@@ -213,16 +213,16 @@ const generateBoardOutlineCheck = (traces: Trace[], config: TraceConfig, state: 
         `${gcodeMoveCommand(trace[0], config, false)} F${config.maxFeedRate.toFixed(0)}`,
 
         // Plunge to Z 1.0000 for the first two passes
-        `G01 Z1.0000 F${config.minFeedRate.toFixed(0)}`,
+        `G1 Z1.0000 F${config.minFeedRate.toFixed(0)}`,
         ...pass1,
         ...pass2,
 
         // Plunge down to Z 0.0000 for the third pass
-        `G01 Z0.0000 F${config.minFeedRate.toFixed(0)}`,
+        `G1 Z0.0000 F${config.minFeedRate.toFixed(0)}`,
         ...pass3,
 
         // Retract at max speed
-        `G00 Z3.0000 F${config.maxFeedRate.toFixed(0)}`
+        `G0 Z3.0000 F${config.maxFeedRate.toFixed(0)}`
       ].join("\n");
     })
     .join("\n\n");
@@ -233,12 +233,12 @@ const generateAlignmentDrillsCheckPoints = (project: Project, config: TraceConfi
   return alignmentDrills
     .flatMap(it => [
       `${gcodeMoveCommand(it, config, false)} F${config.maxFeedRate.toFixed(0)}`,
-      `G00 Z0.0000 F${config.minFeedRate.toFixed(0)}`,
+      `G0 Z0.0000 F${config.minFeedRate.toFixed(0)}`,
       "G4 S3 ; count down",
-      "M03 ; Empty commands so the printer has time to pause",
-      "M03 ; Empty commands so the printer has time to pause",
-      "M03 ; Empty commands so the printer has time to pause",
-      `G00 Z3.0000 F${config.maxFeedRate.toFixed(0)}`
+      "M3 ; Empty commands so the printer has time to pause",
+      "M3 ; Empty commands so the printer has time to pause",
+      "M3 ; Empty commands so the printer has time to pause",
+      `G0 Z3.0000 F${config.maxFeedRate.toFixed(0)}`
     ])
     .join("\n")
 }
@@ -353,19 +353,19 @@ export const generateSilkscreenFile = (project: Project, side: "top" | "bottom",
     "G90",
     "G94",
     `G0 F${configWithRotation.maxFeedRate.toFixed(0)}`,
-    "G00 Z2.0000",
-    "M03",
+    "G0 Z2.0000",
+    "M3",
     "G28",
     "G4 P1",
     generateAlignmentDrillsCheckPoints(project, traceConfig),
     "G4 S3 ; count down",
-    "M03 ; Empty commands so the printer has time to pause",
-    "M03 ; Empty commands so the printer has time to pause",
-    "M03 ; Empty commands so the printer has time to pause",
+    "M3 ; Empty commands so the printer has time to pause",
+    "M3 ; Empty commands so the printer has time to pause",
+    "M3 ; Empty commands so the printer has time to pause",
     generateTraces(side == "top" ? project.silkscreen_top : project.silkscreen_bottom, traceConfig, state),
-    `G00 X0.0000Y0.0000 F${configWithRotation.maxFeedRate.toFixed(0)}`,
+    `G0 X0.0000 Y0.0000 F${configWithRotation.maxFeedRate.toFixed(0)}`,
     "M300 S2000 P500 ; Beep end",
-    "M05",
+    "M5",
   ].join("\n");
 }
 
@@ -402,15 +402,15 @@ export const generateCopperFile = (project: Project, side: "top" | "bottom", con
     "G90",
     "G94",
     `G0 F${config.maxFeedRate.toFixed(0)}`,
-    "G00 Z3.0000",
-    "M03",
+    "G0 Z3.0000",
+    "M3",
     "G28",
     "G4 P1",
     outlineGcode,
     config.cutoutProfile ? generateTraces(project.profile, traceConfig, state) : "; No profile cutout",
     generateTraces(side == "top" ? project.traces_top : project.traces_bottom, traceConfig, state),
-    `G00 X0.0000Y0.0000Z3.0000 F${config.maxFeedRate.toFixed(0)}`,
+    `G0 X0.0000 Y0.0000 Z3.0000 F${config.maxFeedRate.toFixed(0)}`,
     "M300 S2000 P500 ; Beep end",
-    "M05",
+    "M5",
   ].filter(line => line.length > 0).join("\n");
 }

@@ -207,6 +207,6 @@ describe("FlatCAM Runner Backend", () => {
     expect(result.outputs.length).toBeGreaterThan(0);
     const profileOutput = result.outputs.find(o => o.name === "traces_profile.gcode");
     expect(profileOutput).toBeDefined();
-    expect(profileOutput!.content).toContain("G00");
+    expect(profileOutput!.content).toContain("G0");
   });
 });
