@@ -100,18 +100,16 @@ const handleFetch = async (req: Request, bunServer: any): Promise<Response | und
         pcbName = (formData.get("pcbName") as string) || undefined;
         customScript = (formData.get("customScript") as string) || undefined;
 
+        const uploadedFiles: File[] = [];
         formData.forEach((val) => {
           if (val instanceof File) {
-            files.push({ filename: val.name, content: "" });
+            uploadedFiles.push(val);
           }
         });
 
         // Read content for each uploaded file
-        for (const f of files) {
-          const fileObj = formData.get(f.filename) || Array.from(formData.values()).find(v => v instanceof File && v.name === f.filename);
-          if (fileObj instanceof File) {
-            f.content = await fileObj.text();
-          }
+        for (const file of uploadedFiles) {
+          files.push({ filename: file.name, content: await file.text() });
         }
       } else {
         return jsonResponse({ error: "Unsupported Content-Type" }, 400);
