@@ -1,6 +1,7 @@
 import { Dimension, Project } from "../types/project";
 import { GcodeConfig, Location, OutOfBoundsOption, Trace } from "../types/gcode";
 import { Drill } from "../types/cam";
+import { Eagle } from "../types/eagle";
 import { length } from "../utils/math";
 
 export const getBoundaries = (locations: Location[]): Dimension & { minimumPointWasUndefined: boolean } => {
@@ -119,4 +120,96 @@ export const setTracesVisibility = (project: Project, config: GcodeConfig) => {
   process(project.soldermask_bottom, config.traces.outOfBounds);
   process(project.silkscreen_top, config.silkscreen.outOfBounds);
   process(project.silkscreen_bottom, config.silkscreen.outOfBounds);
+};
+
+/** Shifts all project geometry so the left- and bottom-most coordinate is at (0, 0). */
+export const moveProjectToOrigin = (project: Project): boolean => {
+  const traceArrays: Trace[][] = [
+    project.profile,
+    project.traces_top,
+    project.traces_bottom,
+    project.silkscreen_top,
+    project.silkscreen_bottom,
+    project.soldermask_top,
+    project.soldermask_bottom,
+  ];
+
+  let minX: number | undefined;
+  let minY: number | undefined;
+
+  const includePoint = (x: number, y: number) => {
+    if (minX === undefined || x < minX) minX = x;
+    if (minY === undefined || y < minY) minY = y;
+  };
+
+  for (const traces of traceArrays) {
+    for (const trace of traces) {
+      for (const point of trace) {
+        if (point.enabled) includePoint(point.x, point.y);
+      }
+    }
+  }
+
+  if (minX === undefined || minY === undefined) {
+    for (const drill of project.drills) {
+      includePoint(drill.x, drill.y);
+    }
+  }
+
+  if (minX === undefined || minY === undefined) {
+    for (const wire of project.board?.plain ?? []) {
+      includePoint(wire.x1, wire.y1);
+      includePoint(wire.x2, wire.y2);
+    }
+    for (const signal of project.board?.signals ?? []) {
+      for (const wire of signal.wires) {
+        includePoint(wire.x1, wire.y1);
+        includePoint(wire.x2, wire.y2);
+      }
+    }
+  }
+
+  if (minX === undefined || minY === undefined) {
+    for (const component of project.board?.components ?? []) {
+      includePoint(component.x, component.y);
+    }
+  }
+
+  if (minX === undefined || minY === undefined || (minX === 0 && minY === 0)) {
+    return false;
+  }
+
+  traceArrays.forEach(traces =>
+    traces.forEach(trace =>
+      trace.forEach(point => {
+        point.x -= minX;
+        point.y -= minY;
+      })
+    )
+  );
+
+  project.drills.forEach(drill => {
+    drill.x -= minX;
+    drill.y -= minY;
+  });
+
+  const shiftWire = (wire: Eagle.Wire) => {
+    wire.x1 -= minX;
+    wire.y1 -= minY;
+    wire.x2 -= minX;
+    wire.y2 -= minY;
+  };
+
+  project.board?.plain?.forEach(shiftWire);
+  project.board?.signals?.forEach(signal => signal.wires.forEach(shiftWire));
+  project.board?.components?.forEach(component => {
+    component.x -= minX;
+    component.y -= minY;
+    component.attributes?.forEach(attr => {
+      attr.x -= minX;
+      attr.y -= minY;
+    });
+  });
+
+  return true;
 };

@@ -141,4 +141,43 @@ describe("Upload logic - remove and reset files", () => {
     expect(Upload.isProjectAvailable(project)).toBe(false);
     expect(project.isLoaded).toBe(false);
   });
+
+  it("Upload.recalculateDrills replaces drills from updated file while keeping other drill files", () => {
+    const project = createEmptyProject();
+    const updatedSampleDrill1 = `
+M48
+METRIC,TZ
+T1C0.8
+%
+T1
+X003000Y003000
+M30
+`;
+
+    const upload1: Upload.Type = {
+      file: new File([], "drill_1_16.xln"),
+      content: sampleDrill1,
+      status: "done",
+    };
+    const upload2: Upload.Type = {
+      file: new File([], "PCB1_PTH_Drill.gbr"),
+      content: sampleDrill2,
+      status: "done",
+    };
+
+    Upload.recalculateDrills(project, [upload1, upload2]);
+    expect(project.drills.length).toBe(3);
+
+    const updatedUpload1: Upload.Type = {
+      file: new File([], "drill_1_16.xln"),
+      content: updatedSampleDrill1,
+      status: "done",
+    };
+
+    Upload.recalculateDrills(project, [upload2, updatedUpload1]);
+    expect(project.drills.length).toBe(2);
+    expect(project.drills.some(d => Math.abs(d.x - 10) < 0.01)).toBe(false);
+    expect(project.drills.some(d => Math.abs(d.x - 30) < 0.01)).toBe(true);
+    expect(project.drills.some(d => Math.abs(d.size - 1.2) < 0.01)).toBe(true);
+  });
 });

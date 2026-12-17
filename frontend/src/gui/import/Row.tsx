@@ -49,6 +49,7 @@ const Row: Component<Props> = (props) => {
   };
 
   const getInfoText = () => {
+    projectVersion();
     if (props.uploads && props.uploads.length > 0) {
       const active = props.uploads.find(u => u.status !== "done");
       if (active) return `${active.status}...`;

@@ -1,4 +1,4 @@
-import { Component, createEffect, createSignal, For, Show } from "solid-js";
+import { Component, createEffect, createSignal, For, Show, untrack } from "solid-js";
 import SettingsContainer from "./../../components/settings/SettingsContainer";
 import SettingCheck from "./../../components/settings/SettingCheck";
 import SettingNumber from "./../../components/settings/SettingNumber";
@@ -84,11 +84,11 @@ const GcodeSettings: Component<Props> = (props) => {
   const updateOffsets = (tracesOffsetX = config.traces.offsetX, tracesOffsetY = config.traces.offsetY) => {
     const alignmentHoles = getProjectAlignmentDrills(project);
     const drillOffsets = alignmentHoles.map((it) => ({
-      original: it,
+      original: { ...it },
       actual: { x: it.x + tracesOffsetX, y: it.y + tracesOffsetY },
     }));
     const silkscreenOffset = alignmentHoles.map((it) => ({
-      original: it,
+      original: { ...it },
       actual: { x: it.x + tracesOffsetX, y: it.y + tracesOffsetY },
     }));
     onChangeDrills({ offset: drillOffsets });
@@ -111,9 +111,11 @@ const GcodeSettings: Component<Props> = (props) => {
 
   createEffect(() => {
     projectVersion();
-    if (isNewBoardOrUnset()) {
-      updateOffsets();
-    }
+    untrack(() => {
+      if (isNewBoardOrUnset()) {
+        updateOffsets();
+      }
+    });
   });
 
   createEffect((prev?: { offsetX: number, offsetY: number }) => {
@@ -148,9 +150,18 @@ const GcodeSettings: Component<Props> = (props) => {
 
   const hasTopTraces = () => allTopTraces().length > 0;
   const hasBottomTraces = () => allBottomTraces().length > 0;
-  const hasDrills = () => (project.drills?.length ?? 0) > 0;
-  const hasSilkscreenTop = () => (project.silkscreen_top?.length ?? 0) > 0;
-  const hasSilkscreenBottom = () => (project.silkscreen_bottom?.length ?? 0) > 0;
+  const hasDrills = () => {
+    projectVersion();
+    return (project.drills?.length ?? 0) > 0;
+  };
+  const hasSilkscreenTop = () => {
+    projectVersion();
+    return (project.silkscreen_top?.length ?? 0) > 0;
+  };
+  const hasSilkscreenBottom = () => {
+    projectVersion();
+    return (project.silkscreen_bottom?.length ?? 0) > 0;
+  };
 
   return <div class={"FlatcamSettings"}>
     {/* Pinned Tab Navigation Bar & Toast */}

@@ -24,6 +24,29 @@ export namespace Upload {
     board: /^(.*\.brd|.*\.PcbDoc)$/i,
   }
 
+  export const gerberLayerMatchers: readonly { outputFile: string; pattern: RegExp }[] = [
+    { outputFile: Flatcam.TRACES_PROFILE_OUTPUT_FILE, pattern: /^(?:.+[_-])?profile\.(gbr|ger|pho)$/i },
+    { outputFile: Flatcam.TRACES_TOP_OUTPUT_FILE, pattern: /^(?:.+[_-])?copper_(?:signal_)?top\.(gbr|ger|pho)$/i },
+    { outputFile: Flatcam.TRACES_BOTTOM_OUTPUT_FILE, pattern: /^(?:.+[_-])?copper_(?:signal_)?bot(?:tom)?\.(gbr|ger|pho)$/i },
+    { outputFile: Flatcam.SILKSCREEN_TOP_OUTPUT_FILE, pattern: /^(?:.+[_-])?(?:silkscreen|legend)_top\.(gbr|ger|pho)$/i },
+    { outputFile: Flatcam.SILKSCREEN_BOTTOM_OUTPUT_FILE, pattern: /^(?:.+[_-])?(?:silkscreen|legend)_bot(?:tom)?\.(gbr|ger|pho)$/i },
+    { outputFile: Flatcam.SOLDERMASK_TOP_OUTPUT_FILE, pattern: /^(?:.+[_-])?soldermask_top\.(gbr|ger|pho)$/i },
+    { outputFile: Flatcam.SOLDERMASK_BOTTOM_OUTPUT_FILE, pattern: /^(?:.+[_-])?soldermask_bot(?:tom)?\.(gbr|ger|pho)$/i },
+  ];
+
+  /**
+   * Mirrors the backend's Gerber layer selection: returns a map of chosen filename -> target .gcode output.
+   */
+  export const getSelectedGerberMap = (filenames: string[]): Map<string, string> => {
+    const selected = new Map<string, string>();
+    for (const rule of gerberLayerMatchers) {
+      const candidates = filenames.filter(name => rule.pattern.test(name));
+      if (candidates.length === 0) continue;
+      selected.set(candidates[candidates.length - 1], rule.outputFile);
+    }
+    return selected;
+  };
+
   export const isProjectAvailable = (project: Project): boolean => {
     if (project.profile.length > 0) return true;
     if (project.traces_top.length > 0) return true;
@@ -115,6 +138,17 @@ export namespace Upload {
     }
   }
 
+  export const recalculateDrills = (project: Project, uploads: Type[]) => {
+    project.drills = [];
+    const drillUploads = uploads.filter(u => u.file.name.match(fileMatchers.drill) && u.content);
+    for (const d of drillUploads) {
+      processFile(project, d.file.name, d.content!);
+    }
+    if (!isProjectAvailable(project)) {
+      project.isLoaded = false;
+    }
+  };
+
   export const removeFile = (project: Project, fileName: string, remainingUploads: Type[] = []) => {
     let matchedKey: string | null = null;
     for (const key of Object.keys(fileMatchers)) {
@@ -126,11 +160,7 @@ export namespace Upload {
     }
 
     if (matchedKey === "drill") {
-      project.drills = [];
-      const remainingDrills = remainingUploads.filter(u => u.file.name.match(fileMatchers.drill) && u.content);
-      for (const d of remainingDrills) {
-        processFile(project, d.file.name, d.content!);
-      }
+      recalculateDrills(project, remainingUploads);
     } else if (matchedKey === "board") {
       project.board = { layers: [], libraries: [], plain: [], components: [], signals: [] };
       const remainingBoard = remainingUploads.find(u => u.file.name.match(fileMatchers.board) && u.content);

@@ -126,7 +126,11 @@ const ImportRoot: Component<Props> = (props) => {
           nextUpload.content = (await nextUpload.file.text()).replace(/\r/g, "");
 
           try {
-            Upload.processFile(project, nextUpload.file.name, nextUpload.content);
+            if (nextUpload.file.name.match(Upload.fileMatchers.drill)) {
+              Upload.recalculateDrills(project, uploads());
+            } else {
+              Upload.processFile(project, nextUpload.file.name, nextUpload.content);
+            }
           } catch (error) {
             alert(`Error during processing of file '${nextUpload.file.name}':\n\n${error}`);
           }
@@ -206,15 +210,25 @@ const ImportRoot: Component<Props> = (props) => {
   const getJobFileStatus = (filename: string): JobFileSnapshot | undefined =>
     jobFiles().find(jf => jf.filename === filename);
 
+  const selectedGerberMap = () =>
+    Upload.getSelectedGerberMap(unassignedUploads().map(u => u.file.name));
+
   const activeUnassignedUploads = () => {
     const list = unassignedUploads();
-    if (jobFiles().length === 0) return list;
-    return list.filter(u => Boolean(getJobFileStatus(u.file.name)));
+    if (jobFiles().length > 0) {
+      return list.filter(u => Boolean(getJobFileStatus(u.file.name)));
+    }
+    const selected = selectedGerberMap();
+    return list.filter(u => selected.has(u.file.name));
   };
 
   const skippedUnassignedUploads = () => {
-    if (jobFiles().length === 0) return [];
-    return unassignedUploads().filter(u => !getJobFileStatus(u.file.name));
+    const list = unassignedUploads();
+    if (jobFiles().length > 0) {
+      return list.filter(u => !getJobFileStatus(u.file.name));
+    }
+    const selected = selectedGerberMap();
+    return list.filter(u => !selected.has(u.file.name));
   };
 
   // Detect whether uploaded files contain Gerber (.gbr) files that can be processed with FlatCAM
@@ -565,6 +579,7 @@ const ImportRoot: Component<Props> = (props) => {
             <For each={activeUnassignedUploads()}>
               {(u) => {
                 const jf = () => getJobFileStatus(u.file.name);
+                const targetOutput = () => jf()?.outputFile ?? selectedGerberMap().get(u.file.name);
                 const rowStatusClass = () => (jf() ? `status-${jf()!.status}` : "");
                 return (
                   <div class={`unassigned-file-row ${rowStatusClass()}`} title={jf()?.error || u.file.name}>
@@ -579,22 +594,26 @@ const ImportRoot: Component<Props> = (props) => {
                       )}
                     </Show>
                     <span class={"unassigned-file-name"}>{u.file.name}</span>
-                    <Show when={jf()}>
-                      {(jobFile) => (
+                    <Show when={targetOutput()}>
+                      {(outputName) => (
                         <>
                           <span class={"job-file-arrow"}>&rarr;</span>
-                          <span class={"job-file-output"}>{jobFile().outputFile}</span>
-                          <span class={"job-file-state"}>
-                            {jobFile().status === "pending" && "Queued"}
-                            {jobFile().status === "processing" && "Converting..."}
-                            {jobFile().status === "done" && (
-                              jobFile().durationMs !== undefined
-                                ? `Done (${(jobFile().durationMs! / 1000).toFixed(1)}s)`
-                                : "Done"
-                            )}
-                            {jobFile().status === "error" && "Failed"}
-                          </span>
+                          <span class={"job-file-output"}>{outputName()}</span>
                         </>
+                      )}
+                    </Show>
+                    <Show when={jf()}>
+                      {(jobFile) => (
+                        <span class={"job-file-state"}>
+                          {jobFile().status === "pending" && "Queued"}
+                          {jobFile().status === "processing" && "Converting..."}
+                          {jobFile().status === "done" && (
+                            jobFile().durationMs !== undefined
+                              ? `Done (${(jobFile().durationMs! / 1000).toFixed(1)}s)`
+                              : "Done"
+                          )}
+                          {jobFile().status === "error" && "Failed"}
+                        </span>
                       )}
                     </Show>
                     <button

@@ -4,18 +4,20 @@ import createCanvas from "./Canvas";
 import './style.less';
 import GcodeSettings from "./flatcam/GcodeSettings";
 import { ScreenProps } from "../../logic/screens";
-import { getProjectDimensions, setTracesVisibility } from "../../logic/processors/project";
+import { getProjectDimensions, moveProjectToOrigin, setTracesVisibility } from "../../logic/processors/project";
 import { useConfig } from "../ConfigContext";
-import { TbArrowsMaximize, TbCube, TbFocus2, TbLayoutSidebar, TbLayoutSidebarRight } from "solid-icons/tb";
+import { TbArrowsMaximize, TbCube, TbFocus2, TbLayoutSidebar, TbLayoutSidebarRight, TbTarget } from "solid-icons/tb";
+import LoadingIcon from "../components/LoadingIcon";
 
 type Props = ScreenProps;
 
 const ViewerRoot: Component<Props> = (props) => {
   const { config } = useConfig();
-  const { project, projectVersion } = useProject();
+  const { project, projectVersion, touchProject } = useProject();
   const [dimensions, setDimensions] = createSignal(getProjectDimensions(project));
   const [dockSide, setDockSide] = createSignal<"left" | "right">("right");
   const [isSettingsCollapsed, setIsSettingsCollapsed] = createSignal<boolean>(false);
+  const [isZeroingOrigin, setIsZeroingOrigin] = createSignal<boolean>(false);
 
   project.isLoaded = true;
 
@@ -45,6 +47,21 @@ const ViewerRoot: Component<Props> = (props) => {
   };
 
   const { rerender, Canvas, setCameraView } = createCanvas();
+
+  const handleMoveToOrigin = () => {
+    if (isZeroingOrigin()) return;
+    setIsZeroingOrigin(true);
+
+    setTimeout(() => {
+      try {
+        if (moveProjectToOrigin(project)) {
+          touchProject();
+        }
+      } finally {
+        setIsZeroingOrigin(false);
+      }
+    }, 50);
+  };
 
   return <div class={`Viewer dock-${dockSide()} ${isSettingsCollapsed() ? "settings-collapsed" : ""}`}>
     {/* Dynamic Top Bar with Metadata & Layout Controls */}
@@ -78,6 +95,14 @@ const ViewerRoot: Component<Props> = (props) => {
 
         <div class={"layout-actions-group"}>
           <button class={"layout-toggle-btn"}
+                  onClick={handleMoveToOrigin}
+                  disabled={isZeroingOrigin()}
+                  title={"Move all traces, drills, silkscreen, and profile so the bottom-left coordinate is at (0, 0)"}>
+            {isZeroingOrigin() ? <LoadingIcon autoCenter={false} /> : <TbTarget size={16} />}
+            <span>{isZeroingOrigin() ? "Moving..." : "Zero Origin"}</span>
+          </button>
+
+          <button class={"layout-toggle-btn"}
                   onClick={() => setDockSide(d => d === "right" ? "left" : "right")}
                   title={dockSide() === "right" ? "Move Settings to Left screen edge" : "Move Settings to Right screen edge"}>
             {dockSide() === "right" ? <TbLayoutSidebarRight size={16} /> : <TbLayoutSidebar size={16} />}
@@ -107,6 +132,15 @@ const ViewerRoot: Component<Props> = (props) => {
         </div>
       </Show>
     </div>
+
+    <Show when={isZeroingOrigin()}>
+      <div class={"fullpage-loading-overlay"} role={"status"} aria-live={"polite"}>
+        <div class={"loading-card"}>
+          <LoadingIcon autoCenter={false} />
+          <span>Moving project to (0, 0)...</span>
+        </div>
+      </div>
+    </Show>
   </div>;
 };
 
