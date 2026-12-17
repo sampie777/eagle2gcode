@@ -18,7 +18,7 @@ export function isEnvSet(
 
 export function loadEnv(source: Record<string, string | undefined> = process.env): ServerEnv {
   const parsedPort = parseInt(source.PORT || "3001", 10);
-  const parsedConcurrency = parseInt(source.FLATCAM_CONCURRENCY || "2", 10);
+  const parsedConcurrency = parseInt(source.FLATCAM_CONCURRENCY || "1", 10);
 
   return {
     PORT: Number.isNaN(parsedPort) ? 3001 : parsedPort,
@@ -34,7 +34,7 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
         ? "/opt/flatcam/.venv/bin/python"
         : "python3"),
     FLATCAM_CONCURRENCY:
-      Number.isNaN(parsedConcurrency) || parsedConcurrency < 1 ? 2 : parsedConcurrency,
+      Number.isNaN(parsedConcurrency) || parsedConcurrency < 1 ? 1 : parsedConcurrency,
   };
 }
 

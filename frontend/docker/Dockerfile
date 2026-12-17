@@ -53,7 +53,8 @@ COPY --from=frontend-build /app/dist /usr/share/nginx/html
 
 # Setup Nginx configuration
 COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
-RUN rm -f /etc/nginx/sites-enabled/default
+RUN rm -f /etc/nginx/sites-enabled/default && \
+    ln -sf /dev/stderr /var/log/nginx/error.log
 
 # Setup Bun backend app
 WORKDIR /app
