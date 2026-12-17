@@ -205,6 +205,19 @@ const processMatchedLayer = async (
   const layerErrors = parseLayerErrors(logs);
   const meaningfulLogs = extractMeaningfulLogs(logs);
   const layerError = layerErrors.get(item.filename);
+  const isEmptyGerber = logs.includes("Object is not Gerber file or empty");
+
+  if (isEmptyGerber) {
+    const warningMsg = `Skipped ${item.filename} (empty Gerber layer)`;
+    fileState.status = "done";
+    fileState.hasOutput = false;
+    job.warnings.push(warningMsg);
+
+    const elapsedSec = (durationMs / 1000).toFixed(1);
+    console.warn(`[Job ${job.shortId}] [${index + 1}/${total}] ${warningMsg} in ${elapsedSec}s`);
+    notifyListeners(job);
+    return;
+  }
 
   let errorMsg = layerError
     ? `Skipped ${item.filename} (${layerError})`

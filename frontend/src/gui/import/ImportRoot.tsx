@@ -12,8 +12,10 @@ import {
   AiOutlineCloudUpload,
   AiOutlineCode,
   AiOutlineDelete,
+  AiOutlineDown,
   AiOutlineExclamationCircle,
-  AiOutlineInfoCircle
+  AiOutlineInfoCircle,
+  AiOutlineRight
 } from "solid-icons/ai";
 import LoadingIcon from "../components/LoadingIcon";
 
@@ -57,6 +59,7 @@ const ImportRoot: Component<Props> = (props) => {
   const [statusMessage, setStatusMessage] = createSignal<string>("");
   const [errorMessage, setErrorMessage] = createSignal<string>("");
   const [jobFiles, setJobFiles] = createSignal<JobFileSnapshot[]>([]);
+  const [showSkippedFiles, setShowSkippedFiles] = createSignal(false);
   let isProcessing = false;
   let fileInputRef: HTMLInputElement | undefined;
   let activeJobCleanup: (() => void) | undefined;
@@ -164,6 +167,7 @@ const ImportRoot: Component<Props> = (props) => {
     }
     setErrorMessage("");
     setJobFiles([]);
+    setShowSkippedFiles(false);
     setStatusMessage("All uploaded files have been reset.");
     setTimeout(() => setStatusMessage(""), 4000);
   };
@@ -201,6 +205,17 @@ const ImportRoot: Component<Props> = (props) => {
 
   const getJobFileStatus = (filename: string): JobFileSnapshot | undefined =>
     jobFiles().find(jf => jf.filename === filename);
+
+  const activeUnassignedUploads = () => {
+    const list = unassignedUploads();
+    if (jobFiles().length === 0) return list;
+    return list.filter(u => Boolean(getJobFileStatus(u.file.name)));
+  };
+
+  const skippedUnassignedUploads = () => {
+    if (jobFiles().length === 0) return [];
+    return unassignedUploads().filter(u => !getJobFileStatus(u.file.name));
+  };
 
   // Detect whether uploaded files contain Gerber (.gbr) files that can be processed with FlatCAM
   // (exclude drill .gbr files which are already parsed directly by the drill processor)
@@ -345,6 +360,7 @@ const ImportRoot: Component<Props> = (props) => {
     setIsGeneratingGcode(true);
     setErrorMessage("");
     setJobFiles([]);
+    setShowSkippedFiles(false);
     setStatusMessage("Starting FlatCAM conversion job...");
 
     try {
@@ -542,60 +558,93 @@ const ImportRoot: Component<Props> = (props) => {
     <Show when={unassignedUploads().length > 0}>
       <div class={"unassigned-files-card"}>
         <div class={"unassigned-header"}>
-          <span>Uploaded Files to Convert / Unmatched ({unassignedUploads().length})</span>
+          <span>Uploaded Files to Convert / Unmatched ({activeUnassignedUploads().length})</span>
         </div>
-        <div class={"unassigned-file-list"}>
-          <For each={unassignedUploads()}>
-            {(u) => {
-              const jf = () => getJobFileStatus(u.file.name);
-              const rowStatusClass = () => (jf() ? `status-${jf()!.status}` : "");
-              return (
-                <div class={`unassigned-file-row ${rowStatusClass()}`} title={jf()?.error || u.file.name}>
-                  <Show when={jf()}>
-                    {(jobFile) => (
-                      <span class={"job-file-icon"}>
-                        {jobFile().status === "processing" && <LoadingIcon />}
-                        {jobFile().status === "done" && <AiFillCheckCircle />}
-                        {jobFile().status === "error" && <AiOutlineExclamationCircle />}
-                        {jobFile().status === "pending" && <AiOutlineClockCircle />}
-                      </span>
-                    )}
-                  </Show>
-                  <span class={"unassigned-file-name"}>{u.file.name}</span>
-                  <Show when={jf()}>
-                    {(jobFile) => (
-                      <>
-                        <span class={"job-file-arrow"}>&rarr;</span>
-                        <span class={"job-file-output"}>{jobFile().outputFile}</span>
-                        <span class={"job-file-state"}>
-                          {jobFile().status === "pending" && "Queued"}
-                          {jobFile().status === "processing" && "Converting..."}
-                          {jobFile().status === "done" && (
-                            jobFile().durationMs !== undefined
-                              ? `Done (${(jobFile().durationMs! / 1000).toFixed(1)}s)`
-                              : "Done"
-                          )}
-                          {jobFile().status === "error" && "Failed"}
+        <Show when={activeUnassignedUploads().length > 0}>
+          <div class={"unassigned-file-list"}>
+            <For each={activeUnassignedUploads()}>
+              {(u) => {
+                const jf = () => getJobFileStatus(u.file.name);
+                const rowStatusClass = () => (jf() ? `status-${jf()!.status}` : "");
+                return (
+                  <div class={`unassigned-file-row ${rowStatusClass()}`} title={jf()?.error || u.file.name}>
+                    <Show when={jf()}>
+                      {(jobFile) => (
+                        <span class={"job-file-icon"}>
+                          {jobFile().status === "processing" && <LoadingIcon />}
+                          {jobFile().status === "done" && <AiFillCheckCircle />}
+                          {jobFile().status === "error" && <AiOutlineExclamationCircle />}
+                          {jobFile().status === "pending" && <AiOutlineClockCircle />}
                         </span>
-                      </>
-                    )}
-                  </Show>
-                  <Show when={!jf() && jobFiles().length > 0}>
-                    <span class={"job-file-state status-skipped"}>Skipped</span>
-                  </Show>
-                  <button
-                    type="button"
-                    class={"chip-remove-btn"}
-                    onClick={() => removeUploadedFile(u.file.name)}
-                    title={`Remove ${u.file.name}`}
-                  >
-                    <AiOutlineClose size={12} />
-                  </button>
-                </div>
-              );
-            }}
-          </For>
-        </div>
+                      )}
+                    </Show>
+                    <span class={"unassigned-file-name"}>{u.file.name}</span>
+                    <Show when={jf()}>
+                      {(jobFile) => (
+                        <>
+                          <span class={"job-file-arrow"}>&rarr;</span>
+                          <span class={"job-file-output"}>{jobFile().outputFile}</span>
+                          <span class={"job-file-state"}>
+                            {jobFile().status === "pending" && "Queued"}
+                            {jobFile().status === "processing" && "Converting..."}
+                            {jobFile().status === "done" && (
+                              jobFile().durationMs !== undefined
+                                ? `Done (${(jobFile().durationMs! / 1000).toFixed(1)}s)`
+                                : "Done"
+                            )}
+                            {jobFile().status === "error" && "Failed"}
+                          </span>
+                        </>
+                      )}
+                    </Show>
+                    <button
+                      type="button"
+                      class={"chip-remove-btn"}
+                      onClick={() => removeUploadedFile(u.file.name)}
+                      title={`Remove ${u.file.name}`}
+                    >
+                      <AiOutlineClose size={12} />
+                    </button>
+                  </div>
+                );
+              }}
+            </For>
+          </div>
+        </Show>
+
+        <Show when={skippedUnassignedUploads().length > 0}>
+          <div class={"skipped-files-section"}>
+            <button
+              type="button"
+              class={"skipped-toggle-btn"}
+              onClick={() => setShowSkippedFiles(prev => !prev)}
+              aria-expanded={showSkippedFiles()}
+            >
+              {showSkippedFiles() ? <AiOutlineDown size={12} /> : <AiOutlineRight size={12} />}
+              <span>Skipped ({skippedUnassignedUploads().length})</span>
+            </button>
+            <Show when={showSkippedFiles()}>
+              <div class={"unassigned-file-list skipped-file-list"}>
+                <For each={skippedUnassignedUploads()}>
+                  {(u) => (
+                    <div class={"unassigned-file-row status-skipped-row"} title={u.file.name}>
+                      <span class={"unassigned-file-name"}>{u.file.name}</span>
+                      <span class={"job-file-state status-skipped"}>Skipped</span>
+                      <button
+                        type="button"
+                        class={"chip-remove-btn"}
+                        onClick={() => removeUploadedFile(u.file.name)}
+                        title={`Remove ${u.file.name}`}
+                      >
+                        <AiOutlineClose size={12} />
+                      </button>
+                    </div>
+                  )}
+                </For>
+              </div>
+            </Show>
+          </div>
+        </Show>
       </div>
     </Show>
 

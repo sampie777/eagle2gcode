@@ -224,7 +224,7 @@ export function buildFlatcamScript(
     cncjob ${objName}_cutout -z_cut 0.0 -z_move 2.0 -tooldia 0.2032
     write_gcode ${objName}_cutout_cnc "${outputPath}"`;
     } else if (item.mode === "follow") {
-      body = `    open_gerber "${inputPath}" -follow 1 -outname ${objName}
+      body = `    open_gerber "${inputPath}" -outname ${objName}
     follow ${objName} -outname ${objName}.follow
     cncjob ${objName}.follow -z_cut 0.0 -z_move 2.0 -tooldia 0.2032
     write_gcode ${objName}.follow_cnc "${outputPath}"`;

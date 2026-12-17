@@ -37,12 +37,12 @@ export namespace Flatcam {
     + `write_gcode ${inputFile}.iso_cnc "${camDirectory}/${outputFile}"\n\n`;
 
   const generateSilkscreenCommands = (camDirectory: string, diaWidth: number): string => {
-    return `open_gerber "${camDirectory}/GerberFiles/silkscreen_top.gbr" -follow 1 -outname silkscreen_top\n`
+    return `open_gerber "${camDirectory}/GerberFiles/silkscreen_top.gbr" -outname silkscreen_top\n`
       + `follow silkscreen_top -outname silkscreen_top.follow\n`
       + `cncjob silkscreen_top.follow -z_cut 0.0 -z_move 2.0 -tooldia 0.2032\n`
       + `write_gcode silkscreen_top.follow_cnc "${camDirectory}/${SILKSCREEN_TOP_OUTPUT_FILE}"\n\n`
 
-      + `open_gerber "${camDirectory}/GerberFiles/silkscreen_bottom.gbr" -follow 1 -outname silkscreen_bottom\n`
+      + `open_gerber "${camDirectory}/GerberFiles/silkscreen_bottom.gbr" -outname silkscreen_bottom\n`
       + `follow silkscreen_bottom -outname silkscreen_bottom.follow\n`
       + `cncjob silkscreen_bottom.follow -z_cut 0.0 -z_move 2.0 -tooldia 0.2032\n`
       + `write_gcode silkscreen_bottom.follow_cnc "${camDirectory}/${SILKSCREEN_BOTTOM_OUTPUT_FILE}"\n\n`;
@@ -59,7 +59,7 @@ export namespace Flatcam {
     const soldermaskCommands = generateSoldermaskCommands(camDirectory, diaWidth);
 
     return `open_gerber "${camDirectory}/GerberFiles/profile.gbr" -outname profile\n`
-      + "cutout profile -dia 0.1 -margin -0.2 -gapsize 0.0 -gaps tb\n"
+      + "cutout profile -dia 0.1 -margin 0.0 -gapsize 0.0 -gaps tb\n"
       + `cncjob profile_cutout -z_cut 0.0 -z_move 2.0 -tooldia 0.2032\n`
       + `write_gcode profile_cutout_cnc "${camDirectory}/${TRACES_PROFILE_OUTPUT_FILE}"\n`
       + "\n"
@@ -76,12 +76,12 @@ export namespace Flatcam {
     + `write_gcode ${outname}.iso_cnc "${outputDirectory}/${outputFile}"\n\n`;
 
   const generateAltiumSilkscreenCommands = (outputDirectory: string, prefix: string): string => {
-    return `open_gerber "${outputDirectory}/${prefix}Legend_Top.gbr" -follow 1 -outname silkscreen_top\n`
+    return `open_gerber "${outputDirectory}/${prefix}Legend_Top.gbr" -outname silkscreen_top\n`
       + `follow silkscreen_top -outname silkscreen_top.follow\n`
       + `cncjob silkscreen_top.follow -z_cut 0.0 -z_move 2.0 -tooldia 0.2032\n`
       + `write_gcode silkscreen_top.follow_cnc "${outputDirectory}/${SILKSCREEN_TOP_OUTPUT_FILE}"\n\n`
 
-      + `open_gerber "${outputDirectory}/${prefix}Legend_Bot.gbr" -follow 1 -outname silkscreen_bottom\n`
+      + `open_gerber "${outputDirectory}/${prefix}Legend_Bot.gbr" -outname silkscreen_bottom\n`
       + `follow silkscreen_bottom -outname silkscreen_bottom.follow\n`
       + `cncjob silkscreen_bottom.follow -z_cut 0.0 -z_move 2.0 -tooldia 0.2032\n`
       + `write_gcode silkscreen_bottom.follow_cnc "${outputDirectory}/${SILKSCREEN_BOTTOM_OUTPUT_FILE}"\n\n`;
@@ -99,7 +99,7 @@ export namespace Flatcam {
     const soldermaskCommands = generateAltiumSoldermaskCommands(outputDirectory, diaWidth, prefix);
 
     return `open_gerber "${outputDirectory}/${prefix}Profile.gbr" -outname profile\n`
-      + "cutout profile -dia 0.1 -margin -0.2 -gapsize 0.0 -gaps tb\n"
+      + "cutout profile -dia 0.1 -margin 0.0 -gapsize 0.0 -gaps tb\n"
       + `cncjob profile_cutout -z_cut 0.0 -z_move 2.0 -tooldia 0.2032\n`
       + `write_gcode profile_cutout_cnc "${outputDirectory}/${TRACES_PROFILE_OUTPUT_FILE}"\n`
       + "\n"

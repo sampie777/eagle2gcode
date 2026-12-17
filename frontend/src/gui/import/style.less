@@ -540,6 +540,38 @@
         }
       }
     }
+
+    .skipped-files-section {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(129, 161, 193, 0.18);
+
+      .skipped-toggle-btn {
+        background: none;
+        border: none;
+        color: #9aa5b8;
+        font-size: 0.82rem;
+        font-weight: 600;
+        cursor: pointer;
+        padding: 2px 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: color 0.15s;
+
+        &:hover {
+          color: #d8dee9;
+        }
+      }
+
+      .skipped-file-list {
+        margin-top: 8px;
+      }
+
+      .status-skipped-row {
+        opacity: 0.75;
+      }
+    }
   }
 
   .import-status-banner {
