@@ -13,3 +13,21 @@ All files and settings remain on the client's computer. There's no backend serve
 I do not take any responsibility for any damages occurred from using this program and the produces gcode. It is the user's responsibility to check that the gcode is correct and won't damage any equipment. 
 
 ![Screenshot of the editor](./screenshot.png)
+
+## Development
+
+Run the backend:
+```bash
+bun run start
+```
+
+The backend makes use of FlatCAM_Evo, so make sure this is also set up. Pass the path to the FlatCAM_Evo project and python executable to the backend using environment variables. For example, in Linux:
+```bash
+export FLATCAM_BIN=/path/to/FlatCAM_Evo/flatcam.py
+export PYTHON_BIN=/path/to/python
+```
+
+Run the frontend:
+```bash
+bun run dev
+```
